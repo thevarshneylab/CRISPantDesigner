@@ -4,378 +4,397 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CRISPant Designer</title>
-<meta name="claude:search" content="A CRISPR guide RNA design tool that applies the gRNA selection rules from Lin et al. 2025 (Nucleic Acids Research, gkaf180) for high-penetrance F0 knockout screening. Enter a gene symbol and species and it pulls the transcript and protein domains from Ensembl, enumerates every NGG target, scores repair outcomes with a browser port of the Lindel model, and ranks guides by the first-half functional-domain rule, the Lindel 75 threshold and the T7 5-prime GG requirement. Shows a protein domain map with guide positions, suggests one or two guide combinations with safe cut spacing, and exports target sequences and T7 IVT oligos.">
+<meta name="claude:search" content="A CRISPR guide RNA design tool that applies the gRNA selection rules from Lin et al. 2025 (Nucleic Acids Research, gkaf180) for high-penetrance F0 crispant screening. Enter a gene symbol and species and it pulls the transcript and protein domains from Ensembl, enumerates every NGG target, scores repair outcomes with a browser port of the Lindel model, and ranks guides by the first-half functional-domain rule, the Lindel 75 threshold and the T7 5-prime GG requirement. Laid out like a genome browser: a pinned protein domain map above a dense scrolling table of candidate sites, with keyboard navigation, predicted indel spectra, suggested guide pairs and CSV and T7 oligo export.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* Layout idea: a bench instrument — fixed control rail at the top, then a
-   single reading column of summary, map, picks and the full site table. */
+/* Layout idea: a genome browser. Fixed control bar, a pinned gene/domain map
+   that never leaves the screen, and one dense scrolling pane of candidate
+   sites beneath it. Two colour systems only: one accent (domains, focus,
+   links) and the tier scale (green/amber/grey/red). Exons stay neutral. */
 :root{
   color-scheme: light;
-  --bg:#f4f6f7; --surface:#ffffff; --surface-2:#eef2f3;
-  --ink:#16242b; --ink-2:#4a5d66; --muted:#7b8c95;
-  --line:#d4dde0; --line-strong:#b4c3c8;
-  --accent:#0d6b78; --accent-ink:#ffffff; --accent-soft:#d9eef0;
-  --track:#e6ebed; --exon-a:#cfdade; --exon-b:#dfe7e9;
-  --domain-n:#6b4fa0; --domain-c:#c3b4dc; --domain-line:#4e3978;
-  --tier-a:#15774e; --tier-b:#9a6b0f; --tier-c:#6f7f87; --tier-d:#9aa6ac; --tier-x:#a3342a;
-  --good:#15774e; --warn:#9a6b0f; --bad:#a3342a;
-  --display:'Archivo',ui-sans-serif,system-ui,sans-serif;
-  --body:'Public Sans',ui-sans-serif,system-ui,sans-serif;
+  --bg:#f7f8fa; --surface:#ffffff; --surface-2:#f1f3f6; --surface-3:#e8ebf0;
+  --ink:#141922; --ink-2:#48525f; --muted:#79838f;
+  --line:#e0e4ea; --line-2:#c9d0da;
+  --accent:#2f4fd4; --accent-ink:#ffffff; --accent-soft:#e6ebfb;
+  --exon-a:#c3cad4; --exon-b:#dde2e9; --track:#eef0f4;
+  --tier-a:#157347; --tier-b:#9a6b0f; --tier-c:#6b7a85; --tier-d:#9aa4af; --tier-x:#b3261e;
+  --good:#157347; --warn:#9a6b0f; --bad:#b3261e;
+  --sans:'IBM Plex Sans',ui-sans-serif,system-ui,-apple-system,sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-  --radius:7px;
-  --shadow:0 1px 2px rgba(22,36,43,.06),0 6px 20px rgba(22,36,43,.06);
+  --r:6px;
+  --logo-a:#141922; --logo-b:#aab3bf;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     color-scheme: dark;
-    --bg:#0e1619; --surface:#151f23; --surface-2:#1b272c;
-    --ink:#e3ebee; --ink-2:#a8bac2; --muted:#7d9199;
-    --line:#2a383e; --line-strong:#3b4d55;
-    --accent:#3fb3c0; --accent-ink:#06211f; --accent-soft:#143037;
-    --track:#1b272c; --exon-a:#2b3b41; --exon-b:#223036;
-    --domain-n:#9b7fd4; --domain-c:#4a3c69; --domain-line:#b9a3e8;
-    --tier-a:#3cb183; --tier-b:#d4a23c; --tier-c:#8ba0a8; --tier-d:#5d6e75; --tier-x:#e0705f;
-    --good:#3cb183; --warn:#d4a23c; --bad:#e0705f;
-    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+    --bg:#0d1014; --surface:#161b22; --surface-2:#1d232c; --surface-3:#262d38;
+    --ink:#e6eaf0; --ink-2:#a3aebc; --muted:#7a8696;
+    --line:#262d38; --line-2:#39424f;
+    --accent:#7b93ff; --accent-ink:#0b1020; --accent-soft:#1c2444;
+    --exon-a:#4d5b6d; --exon-b:#333e4c; --track:#1b212a;
+    --tier-a:#3fbe86; --tier-b:#d9a63f; --tier-c:#8795a3; --tier-d:#5c6773; --tier-x:#ef7566;
+    --good:#3fbe86; --warn:#d9a63f; --bad:#ef7566;
+    --logo-a:#e6eaf0; --logo-b:#5c6773;
   }
 }
 :root[data-theme="dark"]{
   color-scheme: dark;
-  --bg:#0e1619; --surface:#151f23; --surface-2:#1b272c;
-  --ink:#e3ebee; --ink-2:#a8bac2; --muted:#7d9199;
-  --line:#2a383e; --line-strong:#3b4d55;
-  --accent:#3fb3c0; --accent-ink:#06211f; --accent-soft:#143037;
-  --track:#1b272c; --exon-a:#2b3b41; --exon-b:#223036;
-  --domain-n:#9b7fd4; --domain-c:#4a3c69; --domain-line:#b9a3e8;
-  --tier-a:#3cb183; --tier-b:#d4a23c; --tier-c:#8ba0a8; --tier-d:#5d6e75; --tier-x:#e0705f;
-  --good:#3cb183; --warn:#d4a23c; --bad:#e0705f;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.3);
+  --bg:#0d1014; --surface:#161b22; --surface-2:#1d232c; --surface-3:#262d38;
+  --ink:#e6eaf0; --ink-2:#a3aebc; --muted:#7a8696;
+  --line:#262d38; --line-2:#39424f;
+  --accent:#7b93ff; --accent-ink:#0b1020; --accent-soft:#1c2444;
+  --exon-a:#4d5b6d; --exon-b:#333e4c; --track:#1b212a;
+  --tier-a:#3fbe86; --tier-b:#d9a63f; --tier-c:#8795a3; --tier-d:#5c6773; --tier-x:#ef7566;
+  --good:#3fbe86; --warn:#d9a63f; --bad:#ef7566;
+  --logo-a:#e6eaf0; --logo-b:#5c6773;
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
-h1,h2,h3{font-family:var(--display);font-weight:600;text-wrap:balance;margin:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45;
+     -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;overflow:hidden}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
 a{color:var(--accent)}
-code,.seq{font-family:var(--mono)}
-.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+code{font-family:var(--mono)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* header ------------------------------------------------------------ */
-header{border-bottom:1px solid var(--line);background:var(--surface)}
-.head{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;justify-content:space-between;padding:22px 0 18px}
-h1{font-size:1.4rem;letter-spacing:-.015em}
-.sub{color:var(--ink-2);font-size:.93rem;margin-top:5px;max-width:62ch}
-.cite{font-size:.82rem;color:var(--muted);margin-top:8px;max-width:62ch}
-.cite em{font-style:italic}
+/* ---------------------------------------------------------- top control bar */
+.topbar{flex:none;background:var(--surface);border-bottom:1px solid var(--line);
+        display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:9px 14px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:14.5px;letter-spacing:-.015em;flex:none}
+.brand svg{display:block;flex:none}
+.brand .sep{width:1px;height:20px;background:var(--line-2);margin-left:5px}
+.ctl{display:flex;align-items:center;gap:6px}
+.ctl label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+input[type=text],select{background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r);padding:5px 8px;font-size:13px;max-width:100%}
+input[type=text]{font-family:var(--mono)}
+select{max-width:230px}
+.btn{background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r);padding:5px 10px;font-size:13px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:disabled{opacity:.5;cursor:progress}
+.seg{display:flex;border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden}
+.seg button{background:var(--surface);border:0;padding:5px 10px;font-size:12.5px;cursor:pointer;color:var(--ink-2)}
+.seg button+button{border-left:1px solid var(--line-2)}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.spacer{flex:1 1 auto}
 
-/* controls ----------------------------------------------------------- */
-.tabs{display:flex;gap:2px;margin-bottom:14px}
-.tab{appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);font:inherit;font-size:.86rem;padding:6px 14px;cursor:pointer;border-radius:var(--radius) var(--radius) 0 0}
-.tab[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:600;border-bottom-color:var(--surface)}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);padding:16px;box-shadow:var(--shadow)}
-.controls{padding:20px 0 24px}
-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
-.field{display:flex;flex-direction:column;gap:5px;min-width:0}
-.field label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-input[type=text],select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--radius);padding:8px 10px}
-textarea{font-family:var(--mono);font-size:.82rem;width:100%;resize:vertical}
-input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button{font:inherit;cursor:pointer;border-radius:var(--radius)}
-.primary{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent);font-weight:600;padding:9px 18px}
-.primary:disabled{opacity:.55;cursor:progress}
-.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);padding:7px 13px;font-size:.88rem}
-.ghost[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink);font-weight:600}
-#transcript-row{flex-basis:100%}
-.route-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
-.route-label{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;margin-right:2px}
-.route-note{font-size:.8rem;color:var(--muted);flex:1 1 280px;min-width:0}
-#status{margin-top:12px;font-size:.88rem;color:var(--ink-2);min-height:1.3em}
+/* dropdown for the domain picker */
+.dd{position:relative}
+.dd>summary{list-style:none;cursor:pointer;background:var(--bg);border:1px solid var(--line-2);border-radius:var(--r);
+            padding:5px 9px;font-size:13px;display:flex;align-items:center;gap:6px;max-width:300px}
+.dd>summary::-webkit-details-marker{display:none}
+.dd>summary::after{content:'▾';color:var(--muted);font-size:11px}
+.dd-panel{position:absolute;z-index:30;top:calc(100% + 5px);left:0;min-width:330px;max-width:min(440px,92vw);
+          max-height:min(380px,60vh);overflow:auto;background:var(--surface);border:1px solid var(--line-2);
+          border-radius:var(--r);box-shadow:0 10px 30px rgba(10,16,26,.18);padding:5px}
+.dom-row{display:flex;gap:8px;align-items:flex-start;padding:6px 7px;border-radius:5px;cursor:pointer}
+.dom-row:hover{background:var(--surface-2)}
+.dom-row input{margin-top:3px;flex:none;accent-color:var(--accent)}
+.dom-main{min-width:0;flex:1}
+.dom-top{display:flex;align-items:center;gap:6px}
+.src{font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:1px 4px;border-radius:3px;
+     background:var(--surface-3);color:var(--muted);flex:none}
+.src.key{background:var(--accent-soft);color:var(--accent)}
+.dom-name{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dom-sub{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.dd-note{padding:7px 8px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px}
+
+/* --------------------------------------------------------------- map strip */
+.mapstrip{flex:none;background:var(--surface);border-bottom:1px solid var(--line);padding:8px 14px 6px}
+.genebar{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px 14px;margin-bottom:5px;min-height:20px}
+#gene-name{font-size:16px;font-weight:600;font-style:italic;letter-spacing:-.01em}
+.facts{display:flex;flex-wrap:wrap;gap:12px;font-family:var(--mono);font-size:11.5px;color:var(--ink-2)}
+.facts b{font-weight:500;color:var(--muted);font-family:var(--sans);text-transform:uppercase;letter-spacing:.05em;font-size:10px;margin-right:3px}
+#status{font-size:12px;color:var(--ink-2)}
 #status[data-kind=error]{color:var(--bad);font-weight:500}
 #status[data-kind=warn]{color:var(--warn)}
 #status[data-kind=ok]{color:var(--good)}
-#status[data-kind=busy]::after{content:'';display:inline-block;width:.6em;height:.6em;margin-left:.5em;border-radius:50%;background:var(--accent);animation:pulse 1s ease-in-out infinite}
-@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#status[data-kind=busy]::after{content:'';display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;
+  background:var(--accent);animation:pulse 1s ease-in-out infinite;vertical-align:middle}
+@keyframes pulse{0%,100%{opacity:.2}50%{opacity:1}}
+#map{overflow-x:auto}
+.axis{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.dlabel{font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--accent-ink)}
+.gmark{cursor:pointer}
+.gmark:hover{stroke:var(--ink);stroke-width:1.1}
+.gmark.sel{stroke:var(--ink);stroke-width:1.4}
+.legend{display:flex;flex-wrap:wrap;gap:4px 13px;font-size:11px;color:var(--ink-2);margin-top:3px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
 
-/* results ------------------------------------------------------------ */
-section{padding:26px 0;border-top:1px solid var(--line)}
-.section-head{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between;margin-bottom:14px}
-h2{font-size:1.02rem;letter-spacing:-.01em}
-.hint{font-size:.85rem;color:var(--muted);max-width:68ch;margin:4px 0 0}
-.muted{color:var(--muted)}
+/* --------------------------------------------------------------- scroll pane */
+.scroll{flex:1 1 auto;overflow-y:auto;overflow-x:hidden}
+.pane{padding:12px 14px 0}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:9px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700}
+.count{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
 
-#gene-name{font-family:var(--display);font-size:1.5rem;font-style:italic;font-weight:600}
-#gene-desc{color:var(--ink-2);font-size:.92rem;margin-top:2px}
-#gene-facts{display:flex;flex-wrap:wrap;gap:22px;margin:14px 0 0;padding:0}
-.fact dt{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-.fact dd{margin:2px 0 0;font-family:var(--mono);font-size:.86rem}
-#integrity{margin-top:14px;padding:10px 12px;border-left:3px solid var(--warn);background:var(--surface);font-size:.87rem;color:var(--ink-2);border-radius:0 var(--radius) var(--radius) 0}
+/* summary strip */
+.sumstrip{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;border:1px solid var(--line);border-radius:var(--r);
+          background:var(--surface);overflow:hidden;margin-bottom:12px}
+.stat{padding:9px 14px;border-right:1px solid var(--line);min-width:96px}
+.stat:last-of-type{border-right:0}
+.stat-v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat-k{font-size:11px;color:var(--muted);margin-top:1px}
+.stat.good .stat-v{color:var(--good)} .stat.warn .stat-v{color:var(--warn)}
+.advice{flex:1 1 280px;padding:9px 14px;font-size:12.5px;color:var(--ink-2);border-left:1px solid var(--line);
+        display:flex;align-items:center;min-width:0}
 
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
-.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;border-left:3px solid var(--line-strong)}
-.tile.tone-good{border-left-color:var(--good)}
-.tile.tone-warn{border-left-color:var(--warn)}
-.tile-value{font-family:var(--display);font-size:1.75rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-.tile-label{font-size:.82rem;color:var(--ink-2);margin-top:5px}
-.tile-sub{font-size:.74rem;color:var(--muted);margin-top:2px}
-#advice p{margin:0;font-size:.92rem;color:var(--ink-2);max-width:72ch}
+/* pairs */
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:8px;margin-bottom:14px}
+.pair{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:9px 11px}
+.pair.best{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.pair-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:7px}
+.pair-t{font-size:12px;font-weight:600}
+.pair-s{font-family:var(--mono);font-size:11px;color:var(--ink-2)}
+.pg{display:flex;align-items:center;gap:7px;padding:4px 0;cursor:pointer;border-radius:4px}
+.pg:hover{background:var(--surface-2)}
+.pg .seq{font-size:11.5px}
+.pair-w{font-size:11px;color:var(--muted);margin-top:6px}
 
-#domains{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:6px}
-.domain-row{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
-.domain-row:hover{border-color:var(--line-strong)}
-.domain-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.domain-title{display:flex;align-items:center;gap:7px;min-width:0}
-.src{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:2px 5px;border-radius:3px;background:var(--surface-2);color:var(--muted);flex:none}
-.src-key{background:var(--accent-soft);color:var(--accent)}
-.domain-name{font-size:.89rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.domain-range{font-family:var(--mono);font-size:.76rem;color:var(--muted)}
-.ipr{font-family:var(--mono);font-size:.72rem;flex:none}
-
-#map{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px 4px;overflow-x:auto}
-.axis{font-family:var(--mono);font-size:10px;fill:var(--muted)}
-.dlabel{font-family:var(--body);font-size:11px;font-weight:600;fill:#fff;paint-order:stroke}
-.guide-mark{cursor:pointer}
-.guide-mark:hover{stroke:var(--ink);stroke-width:1.2}
-.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:.78rem;color:var(--ink-2)}
-.legend span{display:inline-flex;align-items:center;gap:6px}
-.swatch{width:11px;height:11px;border-radius:2px;display:inline-block}
-
-.pair{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:13px 14px;margin-bottom:10px}
-.pair-head{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
-.pair-rank{font-family:var(--display);font-weight:600;font-size:.95rem}
-.pair-space{font-family:var(--mono);font-size:.8rem;color:var(--ink-2)}
-.pair-guides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:9px}
-.pair-guide{display:flex;flex-direction:column;gap:5px;padding:10px;background:var(--surface-2);border-radius:var(--radius);cursor:pointer;border:1px solid transparent}
-.pair-guide:hover{border-color:var(--accent)}
-.pair-meta{font-size:.78rem;color:var(--ink-2);font-family:var(--mono)}
-.pair-why{margin:10px 0 0;font-size:.8rem;color:var(--muted)}
-
-.badge{display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:3px;color:#fff;white-space:nowrap}
-.badge.tier-A{background:var(--tier-a)} .badge.tier-B{background:var(--tier-b)}
-.badge.tier-C{background:var(--tier-c)} .badge.tier-D{background:var(--tier-d)}
-.badge.tier-X{background:var(--tier-x)}
-.seq{font-size:.84rem;letter-spacing:.01em;white-space:nowrap}
-.seq .proto{color:var(--ink);font-weight:500}
-.seq .pam{color:var(--accent);font-weight:700;margin-left:3px}
-
-.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}
-table{border-collapse:collapse;width:100%;font-size:.86rem}
-th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-size:.71rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
-td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-tr:last-child td{border-bottom:none}
-tbody tr:hover{background:var(--surface-2)}
-tr.flash{animation:flash 1.6s ease-out}
-@keyframes flash{0%{background:var(--accent-soft)}100%{background:transparent}}
-.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.strandcell{text-align:center;font-weight:600}
-.ivt-note{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin-top:3px}
-.dom-cell{font-size:.84rem}
-.half{font-size:.73rem;font-weight:600;margin-top:2px}
+/* table */
+.tw{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden;margin-bottom:14px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:2;background:var(--surface-2);text-align:left;font-size:10px;text-transform:uppercase;
+         letter-spacing:.06em;color:var(--muted);font-weight:700;padding:6px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody td{padding:5px 9px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+tbody tr.g{cursor:pointer}
+tbody tr.g:hover{background:var(--surface-2)}
+tbody tr.g.sel{background:var(--accent-soft)}
+tbody tr.g.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.seq{font-family:var(--mono);font-size:12.5px;letter-spacing:.2px}
+.seq .pam{color:var(--accent);font-weight:600}
+.tier{display:inline-block;width:15px;text-align:center;font-weight:700;font-size:11px;border-radius:3px;padding:1px 0;color:#fff}
+.tier.A{background:var(--tier-a)} .tier.B{background:var(--tier-b)} .tier.C{background:var(--tier-c)}
+.tier.D{background:var(--tier-d)} .tier.X{background:var(--tier-x)}
+.lin{display:inline-flex;align-items:center;gap:6px}
+.lin i{height:4px;border-radius:2px;background:var(--tier-d);display:block}
+.lin i[data-s=true]{background:var(--good)}
+.chips{display:flex;gap:4px;flex-wrap:nowrap}
+.chip{font-size:10.5px;padding:1px 5px;border-radius:3px;background:var(--surface-3);color:var(--ink-2);white-space:nowrap}
+.chip.w{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.chip.ok{background:color-mix(in srgb,var(--good) 14%,transparent);color:var(--good)}
 .half-N{color:var(--good)} .half-C{color:var(--warn)}
-.notes{max-width:34ch}
-.note{font-size:.78rem;color:var(--ink-2);line-height:1.35}
-.note+.note{margin-top:3px}
-.note-ok{color:var(--good);font-weight:500}
-.meter{display:flex;align-items:center;gap:7px;min-width:92px}
-.meter-bar{height:6px;border-radius:3px;background:var(--tier-d);flex:none}
-.meter-bar[data-strong=true]{background:var(--good)}
-.meter-num{font-family:var(--mono);font-size:.84rem;font-weight:600}
 
-.caveat{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:0 var(--radius) var(--radius) 0;padding:12px 14px;font-size:.88rem;color:var(--ink-2);max-width:78ch}
-.caveat strong{color:var(--ink)}
-.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:4px}
-.rule{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 13px}
-.rule h3{font-size:.85rem;margin-bottom:5px}
-.rule p{margin:0;font-size:.82rem;color:var(--ink-2)}
-.rule .ev{display:block;margin-top:6px;font-size:.75rem;color:var(--muted)}
-footer{border-top:1px solid var(--line);padding:22px 0 40px;font-size:.83rem;color:var(--muted)}
-footer p{max-width:74ch}
+/* expanded detail row */
+tr.det>td{padding:0;background:var(--surface-2);white-space:normal}
+.det-in{padding:11px 13px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+.det-h{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;margin-bottom:5px}
+.ctx{font-family:var(--mono);font-size:12px;line-height:1.8;word-break:break-all;background:var(--surface);
+     border:1px solid var(--line);border-radius:5px;padding:8px 9px}
+.ctx .up,.ctx .dn{color:var(--muted)}
+.ctx .pr{color:var(--ink);font-weight:500}
+.ctx .pm{color:var(--accent);font-weight:700}
+.ctx .cut{display:inline-block;width:0;border-left:2px solid var(--bad);height:1.15em;vertical-align:-.22em;margin:0 1px}
+.out{display:flex;flex-direction:column;gap:3px}
+.out-r{display:grid;grid-template-columns:72px 1fr 44px;align-items:center;gap:7px;font-family:var(--mono);font-size:11px}
+.out-r i{height:7px;border-radius:2px;background:var(--accent);display:block;min-width:2px}
+.notes{margin:9px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.notes li{font-size:11.5px;color:var(--ink-2);padding-left:13px;position:relative}
+.notes li::before{content:'';position:absolute;left:3px;top:7px;width:4px;height:4px;border-radius:50%;background:var(--line-2)}
+.oligo{margin-top:9px}
+.oligo code{display:block;background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:7px 8px;
+            font-size:11px;word-break:break-all;margin-top:4px}
 
-#sheet{position:fixed;inset:0;background:rgba(10,20,24,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}
-.sheet-box{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow);width:min(880px,100%);max-height:84vh;display:flex;flex-direction:column;border:1px solid var(--line)}
-.sheet-head{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
-.sheet-head h2{font-size:.95rem;overflow:hidden;text-overflow:ellipsis}
-.sheet-box textarea{flex:1;min-height:320px;border:none;border-radius:0;background:var(--surface);padding:14px 16px;white-space:pre;overflow:auto}
-.sheet-actions{display:flex;gap:8px;flex:none}
-@media (max-width:620px){
-  .head{flex-direction:column}
-  form{flex-direction:column;align-items:stretch}
-  .field,.primary{width:100%}
-  .notes{max-width:none}
+/* footer sections */
+.caveat{border:1px solid var(--line);border-left:3px solid var(--bad);border-radius:var(--r);background:var(--surface);
+        padding:10px 12px;font-size:12.5px;color:var(--ink-2);max-width:82ch;margin-bottom:14px}
+.caveat b{color:var(--ink)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px;margin-bottom:14px}
+.rule{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:9px 11px}
+.rule h3{font-size:12px;margin-bottom:4px}
+.rule p{margin:0;font-size:11.5px;color:var(--ink-2)}
+.rule .ev{display:block;margin-top:5px;font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+footer{padding:0 14px 20px;font-size:11.5px;color:var(--muted)}
+footer p{max-width:84ch;margin:0 0 6px}
+kbd{font-family:var(--mono);font-size:10.5px;background:var(--surface-3);border:1px solid var(--line-2);
+    border-bottom-width:2px;border-radius:4px;padding:0 4px;color:var(--ink-2)}
+
+/* paste-sequence panel */
+.paste{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:11px;margin-bottom:12px}
+.paste .row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.paste .f{display:flex;flex-direction:column;gap:4px;flex:1 1 230px}
+.paste label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+textarea{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--line-2);
+         border-radius:var(--r);padding:7px 8px;resize:vertical;width:100%}
+
+/* modal */
+#sheet{position:fixed;inset:0;background:rgba(8,12,18,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
+.sheet-box{background:var(--surface);border:1px solid var(--line-2);border-radius:8px;width:min(900px,100%);max-height:84vh;
+           display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(5,10,20,.4)}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line)}
+.sheet-h h2{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.sheet-box textarea{flex:1;min-height:330px;border:0;border-radius:0;background:var(--surface);white-space:pre;overflow:auto;padding:11px 13px}
+
+@media (max-width:860px){
+  body{overflow:auto}
+  .scroll{overflow:visible}
+  .mapstrip{position:static}
+  .det-in{grid-template-columns:1fr}
+  tbody td{white-space:normal}
 }
 </style>
 </head>
 <body>
 
-<header>
-  <div class="wrap head">
-    <div>
-      <h1>CRISPant Designer</h1>
-      <p class="sub">Picks CRISPR guides for high-penetrance F0 knockouts using the selection rules established in your lab's paper: target the N-terminal half of a functional domain, demand a Lindel score above 75, and respect the T7 5′-GG constraint.</p>
-      <p class="cite">Lin S-J, Huang K, Petree C, Qin W, Varshney P, Varshney GK. Optimizing gRNA selection for high-penetrance F0 CRISPR screening for interrogating disease gene function. <em>Nucleic Acids Research</em> 2025;53:gkaf180.</p>
-    </div>
+<header class="topbar">
+  <div class="brand">
+    <svg width="40" height="25" viewBox="0 0 52 32" aria-hidden="true">
+      <!-- the cut site, sitting over the N-terminal third -->
+      <path d="M12.5 1 H21.5 L17 10.5 Z" fill="var(--accent)"/>
+      <!-- exon bands, which read as zebrafish stripes -->
+      <clipPath id="lgclip"><rect x="3" y="14" width="46" height="14" rx="3.5"/></clipPath>
+      <g clip-path="url(#lgclip)">
+        <rect x="3"  y="14" width="8"  height="14" fill="var(--logo-a)"/>
+        <rect x="11" y="14" width="7"  height="14" fill="var(--logo-b)"/>
+        <rect x="18" y="14" width="9"  height="14" fill="var(--logo-a)"/>
+        <rect x="27" y="14" width="7"  height="14" fill="var(--logo-b)"/>
+        <rect x="34" y="14" width="8"  height="14" fill="var(--logo-a)"/>
+        <rect x="42" y="14" width="7"  height="14" fill="var(--logo-b)"/>
+      </g>
+    </svg>
+    <span>CRISPant Designer</span>
+    <span class="sep"></span>
   </div>
+
+  <div class="seg" role="tablist">
+    <button data-mode="gene" role="tab" aria-selected="true">Gene</button>
+    <button data-mode="manual" role="tab" aria-selected="false">Paste</button>
+  </div>
+
+  <form id="design-form" class="ctl" style="gap:7px">
+    <select id="species" aria-label="Species"></select>
+    <input type="text" id="gene" value="noto" size="9" autocomplete="off" spellcheck="false" aria-label="Gene symbol or Ensembl ID" placeholder="gene">
+    <button type="submit" class="btn primary" id="go">Design</button>
+  </form>
+
+  <div class="ctl" id="transcript-row" hidden>
+    <label for="transcript">Tx</label>
+    <select id="transcript"></select>
+  </div>
+
+  <details class="dd" id="dom-dd" hidden>
+    <summary id="dom-sum">Domains</summary>
+    <div class="dd-panel" id="domains"></div>
+  </details>
+
+  <div class="seg" id="route" title="The 5'-GG rule applies only to T7 transcription">
+    <button data-route="synthetic" aria-pressed="true">Synthetic</button>
+    <button data-route="t7" aria-pressed="false">T7 IVT</button>
+  </div>
+
+  <span class="spacer"></span>
+
+  <div class="seg">
+    <button data-filter="AB" aria-pressed="true">A–B</button>
+    <button data-filter="ABC" aria-pressed="false">A–C</button>
+    <button data-filter="all" aria-pressed="false">All</button>
+  </div>
+  <button class="btn" id="copy-oligos">Oligos</button>
+  <button class="btn" id="export-csv">CSV</button>
 </header>
 
-<div class="wrap controls">
-  <div class="tabs" role="tablist">
-    <button class="tab" data-mode="gene" role="tab" aria-selected="true" aria-controls="panel-gene">Look up a gene</button>
-    <button class="tab" data-mode="manual" role="tab" aria-selected="false" aria-controls="panel-manual">Paste a sequence</button>
+<div class="mapstrip">
+  <div class="genebar">
+    <span id="gene-name">—</span>
+    <div class="facts" id="gene-facts"></div>
+    <span class="spacer"></span>
+    <span id="status" role="status" aria-live="polite">Loading the Lindel model…</span>
   </div>
-
-  <div class="panel" id="panel-gene" role="tabpanel">
-    <form id="design-form">
-      <div class="field">
-        <label for="species">Species</label>
-        <select id="species"></select>
-      </div>
-      <div class="field">
-        <label for="gene">Gene symbol or Ensembl ID</label>
-        <input type="text" id="gene" value="noto" autocomplete="off" spellcheck="false" size="18">
-      </div>
-      <button type="submit" class="primary" id="go">Design guides</button>
-      <div class="field" id="transcript-row" hidden>
-        <label for="transcript">Transcript</label>
-        <select id="transcript"></select>
-      </div>
-    </form>
+  <div id="map"></div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--tier-a)"></i>A clears every rule</span>
+    <span><i class="sw" style="background:var(--tier-b)"></i>B one rule relaxed</span>
+    <span><i class="sw" style="background:var(--tier-c)"></i>C usable at a push</span>
+    <span><i class="sw" style="background:var(--accent)"></i>domain, N-terminal half</span>
+    <span><i class="sw" style="background:var(--accent-soft);border:1px solid var(--accent)"></i>C-terminal half</span>
+    <span style="color:var(--muted)"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> details · <kbd>/</kbd> search</span>
   </div>
-
-  <div class="panel" id="panel-manual" role="tabpanel" hidden>
-    <form id="manual-form">
-      <div class="field" style="flex:1 1 100%">
-        <label for="manual-seq">Coding sequence (ATG to stop)</label>
-        <textarea id="manual-seq" rows="5" spellcheck="false" placeholder="ATGGCT… — FASTA headers are ignored"></textarea>
-      </div>
-      <div class="field" style="flex:1 1 320px">
-        <label for="manual-domains">Functional domains, one per line: name, start-end in amino acids</label>
-        <textarea id="manual-domains" rows="3" spellcheck="false" placeholder="Homeobox, 142-198&#10;T-box, 56-230"></textarea>
-      </div>
-      <div class="field">
-        <label for="manual-name">Label</label>
-        <input type="text" id="manual-name" placeholder="my gene" size="14">
-      </div>
-      <button type="submit" class="primary">Design guides</button>
-      <p class="hint" style="flex:1 1 100%">Guides are found on the spliced CDS in this mode, so targets that straddle an exon boundary in the genome will be missed and a few listed here may not exist in genomic DNA. Use the gene lookup where you can.</p>
-    </form>
-  </div>
-
-  <div class="route-bar">
-    <span class="route-label">Synthesis route</span>
-    <button class="ghost" data-route="synthetic" aria-pressed="true">Synthetic gRNA</button>
-    <button class="ghost" data-route="t7" aria-pressed="false">T7 in vitro transcription</button>
-    <span class="route-note" id="route-note">The paper recommends synthetic guides: T7 forces the 5′-GG(N)<sub>18</sub>NGG rule, which rules out most targets. Rule 5 is off.</span>
-  </div>
-
-  <p id="status" role="status" aria-live="polite"></p>
 </div>
 
-<main id="results" class="wrap" hidden>
+<div class="scroll" id="scroll">
+  <div class="pane">
 
-  <section style="border-top:none;padding-top:0">
-    <div><span id="gene-name"></span></div>
-    <p id="gene-desc"></p>
-    <dl id="gene-facts"></dl>
-    <p id="integrity" hidden></p>
-  </section>
-
-  <section>
-    <div class="section-head"><h2>Where this gene stands</h2></div>
-    <div class="tiles" id="tiles"></div>
-    <div id="advice"></div>
-  </section>
-
-  <section>
-    <div class="section-head">
-      <div>
-        <h2>Functional domains to target</h2>
-        <p class="hint">Rule 1 says to cut inside a domain, rule 2 says to cut in its N-terminal half. Tick the domains you want to disrupt; everything below re-scores as you change them. SMART, Pfam and PROSITE profiles are ticked by default, matching the SMART annotation used in the paper.</p>
-      </div>
+    <div class="paste" id="panel-manual" hidden>
+      <form id="manual-form">
+        <div class="row">
+          <div class="f" style="flex-basis:100%">
+            <label for="manual-seq">Coding sequence, ATG to stop (FASTA headers ignored)</label>
+            <textarea id="manual-seq" rows="4" spellcheck="false" placeholder="ATGGCT…"></textarea>
+          </div>
+          <div class="f">
+            <label for="manual-domains">Domains — one per line: name, start-end in aa</label>
+            <textarea id="manual-domains" rows="2" spellcheck="false" placeholder="Homeobox, 142-198"></textarea>
+          </div>
+          <div class="f" style="flex:0 1 140px">
+            <label for="manual-name">Label</label>
+            <input type="text" id="manual-name" placeholder="my gene">
+          </div>
+          <button type="submit" class="btn primary">Design</button>
+        </div>
+        <p style="margin:8px 0 0;font-size:11.5px;color:var(--muted)">Guides are found on the spliced CDS here, so targets straddling an exon boundary are missed and a few listed may not exist in genomic DNA. Use the gene lookup where you can.</p>
+      </form>
     </div>
-    <div id="domains"></div>
-  </section>
 
-  <section>
-    <div class="section-head">
-      <div>
-        <h2>Protein map</h2>
-        <p class="hint">Exons across the coding sequence, selected domains beneath with the N-terminal half in solid purple, and every candidate guide above. Click a marker to jump to its row.</p>
-      </div>
-    </div>
-    <div id="map"></div>
-    <div class="legend">
-      <span><i class="swatch" style="background:var(--tier-a)"></i> tier A — clears every rule</span>
-      <span><i class="swatch" style="background:var(--tier-b)"></i> tier B — one rule relaxed</span>
-      <span><i class="swatch" style="background:var(--tier-c)"></i> tier C — usable at a push</span>
-      <span><i class="swatch" style="background:var(--domain-n)"></i> domain, N-terminal half</span>
-      <span><i class="swatch" style="background:var(--domain-c)"></i> domain, C-terminal half</span>
-    </div>
-  </section>
+    <p id="integrity" class="caveat" hidden></p>
 
-  <section>
-    <div class="section-head">
-      <div>
-        <h2>Suggested injections</h2>
-        <p class="hint">One or two guides per gene was enough for up to 100% penetrance. Pairs are kept at least 100 bp apart: in the paper, pairs at 14, 21, 47, 61, 75 and 96 bp gave low penetrance.</p>
-      </div>
-    </div>
-    <div id="pairs"></div>
-  </section>
+    <div class="sumstrip" id="sumstrip"></div>
 
-  <section>
-    <div class="section-head">
-      <div><h2>All candidate sites</h2></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <span class="muted" id="table-count" style="font-size:.82rem;margin-right:6px"></span>
-        <button class="ghost" data-filter="AB" aria-pressed="true">Tier A–B</button>
-        <button class="ghost" data-filter="ABC" aria-pressed="false">A–C</button>
-        <button class="ghost" data-filter="all" aria-pressed="false">Everything</button>
-        <button class="ghost" id="copy-oligos">T7 oligos</button>
-        <button class="ghost" id="export-csv">Export CSV</button>
-      </div>
+    <div id="pairs-wrap" hidden>
+      <div class="bar"><h2>Suggested injections</h2>
+        <span class="count">1–2 guides per gene · cut sites kept ≥100 bp apart</span></div>
+      <div class="pairs" id="pairs"></div>
     </div>
-    <div class="table-scroll">
+
+    <div class="bar">
+      <h2>Candidate sites</h2>
+      <span class="count" id="table-count"></span>
+    </div>
+    <div class="tw">
       <table>
         <thead><tr>
-          <th>#</th><th>Tier</th><th>Protospacer + PAM</th><th>Str</th>
-          <th>Lindel</th><th>Score</th><th>aa</th><th>Domain</th><th>Rule notes</th>
+          <th style="width:30px">#</th><th style="width:34px">T</th><th>Protospacer + PAM</th>
+          <th style="width:28px">Str</th><th style="width:96px">Lindel</th><th style="width:46px">Score</th>
+          <th style="width:52px">aa</th><th style="width:40px">Exon</th><th>Domain</th><th>Flags</th>
         </tr></thead>
         <tbody id="guide-rows"></tbody>
       </table>
     </div>
-  </section>
 
-  <section>
-    <div class="section-head"><h2>What this tool does not do</h2></div>
-    <p class="caveat"><strong>Off-target sites are not evaluated.</strong> Genome-wide off-target search needs the whole assembly and cannot run in a browser. Before you order anything, paste the chosen protospacers into CRISPOR against the same genome and check the off-target profile — the paper recommends CRISPOR precisely because it combines Lindel with off-target prediction. Nothing here replaces that step.</p>
-  </section>
+    <p class="caveat"><b>Off-target sites are not evaluated.</b> A genome-wide off-target search needs the whole assembly and cannot run in a browser. Before ordering, paste the chosen protospacers into <a href="http://crispor.tefor.net/" target="_blank" rel="noopener">CRISPOR</a> against the same genome and check the off-target profile — the paper recommends CRISPOR because it combines Lindel with off-target prediction. Nothing here replaces that step.</p>
 
-  <section>
-    <div class="section-head"><h2>The rules being applied</h2></div>
+    <div class="bar"><h2>The rules being applied</h2></div>
     <div class="rules">
       <div class="rule"><h3>1 · Cut inside a functional domain</h3><p>Guides targeting annotated domains gave stronger, less variable phenotypes than guides outside them.</p><span class="ev">Fig 1F</span></div>
-      <div class="rule"><h3>2 · Use the N-terminal half</h3><p>The first-half domain rule. Guides in the C-terminal half of a domain gave variable penetrance across <em>noto</em>, <em>rx3</em>, <em>rtf1</em>, <em>hars</em> and <em>gars1</em>.</p><span class="ev">Fig 1A–D</span></div>
-      <div class="rule"><h3>3 · Lindel above 75</h3><p>Guides over 75 gave high knockout scores, guides under 75 gave low ones. High-penetrance guides averaged 75 ± 11. Efficiency scores such as Doench and CRISPRscan did not track penetrance and are not used for ranking.</p><span class="ev">Fig 1G, Fig 2A–C</span></div>
-      <div class="rule"><h3>4 · Keep clear of the 3′ end</h3><p>Targets close to the end of the coding sequence gave variable results, as with <em>slc45a2</em>_13 and _14.</p><span class="ev">Results, p. 5</span></div>
-      <div class="rule"><h3>5 · Respect 5′-GG(N)<sub>18</sub>NGG for T7</h3><p>Targets with at least one G in the first two bases, with the other replaced by G, transcribed efficiently and still exceeded 80% penetrance. Needing two substitutions falls outside the tested rule — order a synthetic guide instead.</p><span class="ev">Discussion, p. 23</span></div>
+      <div class="rule"><h3>2 · Use the N-terminal half</h3><p>The first-half domain rule. C-terminal-half guides gave variable penetrance across <i>noto</i>, <i>rx3</i>, <i>rtf1</i>, <i>hars</i> and <i>gars1</i>.</p><span class="ev">Fig 1A–D</span></div>
+      <div class="rule"><h3>3 · Lindel above 75</h3><p>Above 75 gave high knockout scores, below it low. High-penetrance guides averaged 75 ± 11. Efficiency scores did not track penetrance and are not used for ranking.</p><span class="ev">Fig 1G, 2A–C</span></div>
+      <div class="rule"><h3>4 · Keep clear of the 3′ end</h3><p>Targets close to the end of the coding sequence gave variable results, as with <i>slc45a2</i>_13 and _14.</p><span class="ev">Results, p. 5</span></div>
+      <div class="rule"><h3>5 · Respect 5′-GG(N)<sub>18</sub>NGG for T7</h3><p>Targets with ≥1 G in the first two bases, the other replaced by G, transcribed well and still exceeded 80% penetrance. Applied only on the T7 route.</p><span class="ev">Discussion, p. 23</span></div>
       <div class="rule"><h3>6 · One or two guides, well spaced</h3><p>Two guides reached up to 100% penetrance with under 5% dysmorphic embryos, but only when the cut sites were far enough apart.</p><span class="ev">Fig 1A–C</span></div>
     </div>
-  </section>
-</main>
+  </div>
 
-<footer class="wrap">
-  <p>Repair outcomes are predicted with the Lindel model (Chen W <em>et al.</em>, <em>Nucleic Acids Research</em> 2019;47:7989–8003), ported to run in this page from the authors' published weights. The port was checked against the reference Python implementation on 60 sequences: the largest difference in frameshift score was 0.008 on the 0–100 scale, with identical ranking of predicted outcomes.</p>
-  <p style="margin-top:8px">Gene models, exon coordinates and protein domain annotations come from the Ensembl REST API at the time you run a query. Guides are enumerated on genomic sequence, so targets spanning exon–intron boundaries are included and flagged.</p>
-</footer>
+  <footer>
+    <p>Rules from Lin S-J, Huang K, Petree C, Qin W, Varshney P, Varshney GK. <i>Optimizing gRNA selection for high-penetrance F0 CRISPR screening for interrogating disease gene function.</i> Nucleic Acids Research 2025;53:gkaf180.</p>
+    <p>Repair outcomes predicted with Lindel (Chen W <i>et al.</i>, NAR 2019;47:7989–8003), ported to the browser from the authors' published weights and checked against the reference implementation on 60 sequences: largest frameshift difference 0.008 on the 0–100 scale, with identical ranking of outcomes. Gene models and domain annotations come from the Ensembl REST API at query time. Guides are enumerated on genomic sequence, so targets spanning exon–intron boundaries are included and flagged.</p>
+  </footer>
+</div>
 
 <div id="sheet" hidden>
   <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-    <div class="sheet-head">
+    <div class="sheet-h">
       <h2 id="sheet-title"></h2>
-      <div class="sheet-actions">
-        <button class="ghost" id="sheet-copy">Copy</button>
-        <button class="ghost" id="sheet-close">Close</button>
+      <div style="display:flex;gap:6px">
+        <button class="btn" id="sheet-copy">Copy</button>
+        <button class="btn" id="sheet-close">Close</button>
       </div>
     </div>
     <textarea id="sheet-text" readonly spellcheck="false"></textarea>
@@ -383,6 +402,5 @@ footer p{max-width:74ch}
 </div>
 
 <script type="module" src="js/app.js"></script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

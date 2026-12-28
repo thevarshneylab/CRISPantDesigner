@@ -64,6 +64,25 @@ tier-A guides.
 
 ---
 
+## Using it
+
+The layout is a genome browser: a pinned gene map that stays on screen above a
+dense, scrolling list of every candidate site.
+
+| Key | Action |
+|-----|--------|
+| <kbd>↑</kbd> <kbd>↓</kbd> | move the cursor through candidate sites |
+| <kbd>Enter</kbd> | open the detail panel; it then follows the cursor |
+| <kbd>/</kbd> | jump to the gene box |
+| <kbd>Esc</kbd> | close the export dialog |
+
+Clicking a triangle on the map, or a guide in a suggested pair, jumps to that
+row and opens its details. The detail panel shows the 60 bp target context with
+the cut marked, the predicted indel spectrum from Lindel, every rule note in
+full, and the sequence to order.
+
+---
+
 ## What it does not do
 
 **Off-target sites are not evaluated.** A genome-wide off-target search needs the

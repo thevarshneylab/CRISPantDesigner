@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .a{fill:#141922} .b{fill:#aab3bf} .c{fill:#2f4fd4}
+    @media (prefers-color-scheme: dark){ .a{fill:#e6eaf0} .b{fill:#5c6773} .c{fill:#7b93ff} }
+  </style>
+  <path class="c" d="M7 4 H15 L11 13 Z"/>
+  <clipPath id="c"><rect x="2" y="16" width="28" height="12" rx="3"/></clipPath>
+  <g clip-path="url(#c)">
+    <rect class="a" x="2"  y="16" width="5" height="12"/>
+    <rect class="b" x="7"  y="16" width="4" height="12"/>
+    <rect class="a" x="11" y="16" width="6" height="12"/>
+    <rect class="b" x="17" y="16" width="4" height="12"/>
+    <rect class="a" x="21" y="16" width="5" height="12"/>
+    <rect class="b" x="26" y="16" width="4" height="12"/>
+  </g>
+</svg>
