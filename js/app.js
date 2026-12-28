@@ -26,7 +26,7 @@ const state = {
  * Bump UI_VERSION and the ?v= on the script tag in index.html together
  * whenever the page's structure changes.
  */
-const UI_VERSION = '3';
+const UI_VERSION = '4';
 
 function domProblem() {
   const required = [
@@ -420,7 +420,7 @@ function renderTable() {
     tr.append(el('td', 'mono', g.strandRel));
     const tdL = el('td');
     const lin = el('span', 'lin');
-    const bar = el('i'); bar.style.width = `${Math.max(3, Math.min(60, g.lindel * 0.6))}px`;
+    const bar = el('i'); bar.style.width = `${Math.max(4, Math.min(92, g.lindel * 0.92))}px`;
     bar.dataset.s = String(g.lindel >= RULES.LINDEL_STRONG);
     lin.append(bar, el('span', 'mono', g.lindel.toFixed(0)));
     tdL.append(lin); tr.append(tdL);
