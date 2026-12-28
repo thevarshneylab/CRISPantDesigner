@@ -16,7 +16,47 @@ const state = {
 
 /* ------------------------------------------------------------------- boot */
 
+/*
+ * index.html and this module must ship together: the page is a fixed set of
+ * element ids that this file writes into. A browser holding a cached copy of
+ * one and a fresh copy of the other used to die on the first missing element
+ * with a bare TypeError and no explanation, so the version is asserted here
+ * and any mismatch is reported in plain words instead.
+ *
+ * Bump UI_VERSION and the ?v= on the script tag in index.html together
+ * whenever the page's structure changes.
+ */
+const UI_VERSION = '3';
+
+function domProblem() {
+  const required = [
+    'status', 'gene-name', 'gene-facts', 'integrity', 'sumstrip', 'domains',
+    'dom-dd', 'dom-sum', 'map', 'pairs', 'pairs-wrap', 'guide-rows', 'table-count',
+    'design-form', 'manual-form', 'species', 'gene', 'transcript', 'transcript-row',
+    'go', 'panel-manual', 'scroll', 'export-csv', 'copy-oligos',
+    'sheet', 'sheet-title', 'sheet-text', 'sheet-close', 'sheet-copy',
+  ].filter((id) => !document.getElementById(id));
+  const stale = document.body.dataset.ui !== UI_VERSION;
+  return (required.length || stale) ? { required, stale } : null;
+}
+
+function reportStale(p) {
+  const msg = 'This page and its script are out of step'
+    + (p.stale ? ` (page ${document.body.dataset.ui || 'unversioned'}, script ${UI_VERSION})` : '')
+    + ', which almost always means your browser cached one of them. Reload with Ctrl+Shift+R, or Cmd+Shift+R on a Mac.';
+  const bar = document.createElement('div');
+  bar.setAttribute('role', 'alert');
+  bar.style.cssText = 'position:fixed;inset:0 0 auto 0;z-index:999;padding:14px 18px;'
+    + 'background:#b3261e;color:#fff;font:500 14px/1.5 ui-sans-serif,system-ui,sans-serif';
+  bar.textContent = msg;
+  document.body.prepend(bar);
+  console.error(msg, p.required.length ? `Missing elements: ${p.required.join(', ')}` : '');
+}
+
 async function boot() {
+  const problem = domProblem();
+  if (problem) { reportStale(problem); return; }
+
   const sp = $('species');
   for (const s of SPECIES) sp.append(new Option(s.label.replace(/ — .*/, ''), s.id));
   sp.value = 'danio_rerio';
@@ -553,4 +593,8 @@ async function copyFromSheet() {
   setTimeout(() => { b.textContent = 'Copy'; }, 1800);
 }
 
-boot();
+boot().catch((err) => {
+  console.error(err);
+  const n = $('status');
+  if (n) { n.textContent = `Something went wrong starting up: ${err.message}`; n.dataset.kind = 'error'; }
+});
