@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>F0 guide RNA designer</title>
+<title>CRISPant Designer</title>
 <meta name="claude:search" content="A CRISPR guide RNA design tool that applies the gRNA selection rules from Lin et al. 2025 (Nucleic Acids Research, gkaf180) for high-penetrance F0 knockout screening. Enter a gene symbol and species and it pulls the transcript and protein domains from Ensembl, enumerates every NGG target, scores repair outcomes with a browser port of the Lindel model, and ranks guides by the first-half functional-domain rule, the Lindel 75 threshold and the T7 5-prime GG requirement. Shows a protein domain map with guide positions, suggests one or two guide combinations with safe cut spacing, and exports target sequences and T7 IVT oligos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -211,7 +211,7 @@ footer p{max-width:74ch}
 <header>
   <div class="wrap head">
     <div>
-      <h1>F0 guide RNA designer</h1>
+      <h1>CRISPant Designer</h1>
       <p class="sub">Picks CRISPR guides for high-penetrance F0 knockouts using the selection rules established in your lab's paper: target the N-terminal half of a functional domain, demand a Lindel score above 75, and respect the T7 5′-GG constraint.</p>
       <p class="cite">Lin S-J, Huang K, Petree C, Qin W, Varshney P, Varshney GK. Optimizing gRNA selection for high-penetrance F0 CRISPR screening for interrogating disease gene function. <em>Nucleic Acids Research</em> 2025;53:gkaf180.</p>
     </div>
