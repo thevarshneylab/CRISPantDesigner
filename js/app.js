@@ -1,6 +1,6 @@
 import { LindelModel } from './lindel.js';
 import WEIGHTS_B64 from '../model/lindel_weights.js';
-import { SPECIES, lookupGene, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js';
+import { SPECIES, lookupGene, findSpeciesWithSymbol, symbolResolves, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js';
 import { enumerateGuides, scoreGuide, rankGuides, suggestPairs, toCSV, RULES, T7_PROMOTER, SCAFFOLD_OVERLAP } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,13 +26,13 @@ const state = {
  * Bump UI_VERSION and the ?v= on the script tag in index.html together
  * whenever the page's structure changes.
  */
-const UI_VERSION = '4';
+const UI_VERSION = '5';
 
 function domProblem() {
   const required = [
     'status', 'gene-name', 'gene-facts', 'integrity', 'sumstrip', 'domains',
     'dom-dd', 'dom-sum', 'map', 'pairs', 'pairs-wrap', 'guide-rows', 'table-count',
-    'design-form', 'manual-form', 'species', 'gene', 'transcript', 'transcript-row',
+    'design-form', 'manual-form', 'species', 'gene', 'transcript', 'transcript-row', 'failbox', 'results',
     'go', 'panel-manual', 'scroll', 'export-csv', 'copy-oligos',
     'sheet', 'sheet-title', 'sheet-text', 'sheet-close', 'sheet-copy',
   ].filter((id) => !document.getElementById(id));
@@ -110,11 +110,139 @@ function setMode(mode) {
 
 function status(msg, kind) { const n = $('status'); n.textContent = msg; n.dataset.kind = kind || ''; }
 
+/* ------------------------------------------------------------- failures */
+/*
+ * A failed lookup used to show up only in the small status line while the
+ * previous gene's map and table stayed on screen, so it read as if nothing
+ * had happened. Failures now take over the pane: the results are hidden,
+ * the stale map is cleared, and the reason is stated at full size.
+ */
+function failure(err, ctx = {}) {
+  const raw = String(err && err.message ? err.message : err);
+  const box = $('failbox');
+  box.innerHTML = '';
+
+  let title = 'That did not work';
+  const msg = el('p', 'msg');
+  const hints = [];
+  const sym = ctx.symbol || '';
+  const species = ($('species').selectedOptions[0] || {}).textContent || ctx.species || 'this species';
+
+  const notFound = /no valid lookup found for symbol/i.test(raw) || /\b404\b/.test(raw);
+  const noCoding = /no protein-coding transcript/i.test(raw);
+  const offline  = /could not reach|network|failed to fetch/i.test(raw);
+
+  if (notFound) {
+    title = 'Gene not found';
+    msg.append('Ensembl has no gene called ', Object.assign(el('b'), { textContent: sym || '—' }),
+               ` in ${species}.`);
+    hints.push(['Check the spelling, and the species — it is set to ', species, '.']);
+    hints.push(['An Ensembl gene or transcript ID works here too, such as ', 'ENSDARG00000011520', '.']);
+    hints.push(['Not in Ensembl at all? Switch to ', 'Paste', ' and give the coding sequence directly.']);
+  } else if (noCoding) {
+    title = 'No protein-coding transcript';
+    msg.textContent = raw;
+    hints.push(['Ensembl lists this gene, but not a coding transcript for ', species,
+                '. It may be a pseudogene or non-coding, or annotated only in another species.']);
+  } else if (offline) {
+    title = 'Could not reach Ensembl';
+    msg.textContent = 'The request to rest.ensembl.org did not complete.';
+    hints.push(['Check your connection and press ', 'Design', ' again.']);
+    hints.push(['Ensembl also has short outages; if it persists, try again in a few minutes.']);
+  } else {
+    msg.textContent = raw;
+  }
+  box.append(el('h2', '', title), msg);
+
+  if (hints.length) {
+    const ul = el('ul');
+    for (const parts of hints) {
+      const li = el('li');
+      parts.forEach((t, i) => li.append(i % 2 ? Object.assign(el('b'), { textContent: t }) : t));
+      ul.append(li);
+    }
+    box.append(ul);
+  }
+
+  box.hidden = false;
+  $('results').hidden = true;
+  clearGeneBar();
+  status(raw, 'error');
+  $('scroll').scrollTop = 0;
+
+  if (notFound && sym) offerAlternatives(sym, $('species').value, box);
+}
+
+/*
+ * A symbol that misses here usually either lost or gained a trailing digit in
+ * a nomenclature update, or exists under the same name in another species and
+ * the wrong one is selected. Check both and offer what actually resolves —
+ * every suggestion shown here has been verified against Ensembl first, so it
+ * never sends the user to a second dead end.
+ */
+async function offerAlternatives(symbol, current, box) {
+  const line = el('p', 'msg looking', `Looking for ${symbol} elsewhere in Ensembl…`);
+  box.append(line);
+
+  // Nomenclature moved inconsistently: zebrafish has kars1 and gars1, but hars.
+  const alt = /\d$/.test(symbol) ? symbol.replace(/\d+$/, '') : `${symbol}1`;
+  let altOk = false, hits = [];
+  try {
+    [altOk, hits] = await Promise.all([
+      alt && alt !== symbol ? symbolResolves(current, alt) : false,
+      findSpeciesWithSymbol(symbol, current),
+    ]);
+  } catch { line.remove(); return; }
+  if (box.querySelector('.looking') !== line) return;   // a newer failure replaced this one
+
+  const row = el('div', 'swap');
+  if (altOk) {
+    const b = el('button', 'btn', alt);
+    b.type = 'button';
+    b.addEventListener('click', () => { $('gene').value = alt; runGene(); });
+    row.append(b);
+  }
+  for (const sp of hits) {
+    const b = el('button', 'btn', `${symbol} in ${sp.label.split(' — ')[0]}`);
+    b.type = 'button';
+    b.addEventListener('click', () => { $('species').value = sp.id; runGene(); });
+    row.append(b);
+  }
+
+  if (!row.children.length) {
+    line.textContent = `${symbol} is not under that name in any other species here either.`;
+    return;
+  }
+  line.textContent = altOk && hits.length ? 'A near match exists, here and elsewhere:'
+    : altOk ? `${alt} does exist in ${speciesLabel()}:`
+    : `${symbol} does exist in ${hits.length === 1 ? 'another species' : `${hits.length} other species`}:`;
+  box.append(row);
+}
+
+function speciesLabel() {
+  return (($('species').selectedOptions[0] || {}).textContent || '').split(' — ')[0];
+}
+
+function clearFailure() { $('failbox').hidden = true; $('results').hidden = false; }
+
+/* Drop the previous gene's identity and map so a failure never leaves the
+   wrong gene named at the top of the page. */
+function clearGeneBar() {
+  $('gene-name').textContent = '—';
+  $('gene-facts').innerHTML = '';
+  $('map').innerHTML = '';
+  $('integrity').hidden = true;
+  $('dom-dd').hidden = true;
+  $('transcript-row').hidden = true;
+  state.model = null; state.guides = []; state.ranked = []; state.pairs = [];
+  state.sel = null; state.expanded = null;
+}
+
 /* ------------------------------------------------------------- data paths */
 
 async function runGene() {
   const species = $('species').value, symbol = $('gene').value.trim();
-  if (!symbol) { status('Enter a gene symbol.', 'error'); return; }
+  if (!symbol) { failure(new Error('Enter a gene symbol to design against.')); return; }
   $('go').disabled = true;
   status(`Looking up ${symbol}…`, 'busy');
   try {
@@ -130,7 +258,7 @@ async function runGene() {
     $('transcript-row').hidden = transcripts.length < 2;
     await reanalyseTranscript();
   } catch (err) {
-    status(err.message, 'error');
+    failure(err, { symbol });
   } finally { $('go').disabled = false; }
 }
 
@@ -143,13 +271,13 @@ async function reanalyseTranscript() {
     state.transcript = t; state.model = model; state.domains = model.domains;
     state.selected = new Set(defaultDomainSelection(model.domains));
     renderHeader(); renderDomains(); analyse();
-  } catch (err) { status(err.message, 'error'); }
+  } catch (err) { failure(err, { symbol: $('gene').value.trim() }); }
 }
 
 function runManual() {
   const raw = $('manual-seq').value.replace(/^>.*$/gm, '').replace(/[^A-Za-z]/g, '').toUpperCase();
-  if (!/^[ACGT]+$/.test(raw)) { status('The sequence must contain only A, C, G and T.', 'error'); return; }
-  if (raw.length < 120) { status('Paste at least 120 bp of coding sequence.', 'error'); return; }
+  if (!/^[ACGT]+$/.test(raw)) { failure(new Error('The sequence must contain only A, C, G and T.')); return; }
+  if (raw.length < 120) { failure(new Error('Paste at least 120 bp of coding sequence.')); return; }
 
   const L = raw.length;
   const cdsIdx = new Int32Array(L); for (let i = 0; i < L; i++) cdsIdx[i] = i;
@@ -196,6 +324,7 @@ function analyse() {
 /* -------------------------------------------------------------- rendering */
 
 function renderHeader() {
+  clearFailure();
   const m = state.model;
   $('gene-name').textContent = state.gene.display_name;
   const f = $('gene-facts');

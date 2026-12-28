@@ -63,6 +63,30 @@ const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' };
 export const revcomp = (s) => { let o = ''; for (let i = s.length - 1; i >= 0; i--) o += COMP[s[i]] || 'N'; return o; };
 
 /** Look up a gene by symbol (or by a stable ENS... id) and return its transcripts. */
+/** Does this symbol resolve for this species? Used to check a suggestion
+ *  before it is offered, so the page never recommends a second dead end. */
+export async function symbolResolves(species, symbol) {
+  try { await get(`/lookup/symbol/${species}/${encodeURIComponent(symbol.trim())}`); return true; }
+  catch { return false; }
+}
+
+/**
+ * Where else does this symbol exist? Run when a lookup finds nothing, so a
+ * dead end can name the species that do have the gene instead of only
+ * saying no. Deliberately omits expand=1: this only needs to know whether
+ * the symbol resolves, not the transcripts behind it.
+ */
+export async function findSpeciesWithSymbol(symbol, exclude) {
+  const q = symbol.trim();
+  if (!q) return [];
+  const candidates = SPECIES.filter((s) => s.id !== exclude);
+  const found = await Promise.all(candidates.map(async (s) => {
+    try { await get(`/lookup/symbol/${s.id}/${encodeURIComponent(q)}`); return s; }
+    catch { return null; }
+  }));
+  return found.filter(Boolean);
+}
+
 export async function lookupGene(species, query) {
   const q = query.trim();
   const isId = /^ENS[A-Z]*[GT]?\d{6,}/i.test(q);
