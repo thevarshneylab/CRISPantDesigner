@@ -1,7 +1,7 @@
-import { LindelModel } from './lindel.js';
+import { LindelModel } from './lindel.js?v=6';
 import WEIGHTS_B64 from '../model/lindel_weights.js';
-import { SPECIES, lookupGene, findSpeciesWithSymbol, symbolResolves, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js';
-import { enumerateGuides, scoreGuide, rankGuides, suggestPairs, toCSV, RULES, T7_PROMOTER, SCAFFOLD_OVERLAP } from './rules.js';
+import { SPECIES, lookupGene, findSpeciesWithSymbol, symbolResolves, findOrtholog, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js?v=6';
+import { enumerateGuides, scoreGuide, rankGuides, suggestPairs, toCSV, RULES, T7_PROMOTER, SCAFFOLD_OVERLAP } from './rules.js?v=6';
 
 const $ = (id) => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -26,7 +26,7 @@ const state = {
  * Bump UI_VERSION and the ?v= on the script tag in index.html together
  * whenever the page's structure changes.
  */
-const UI_VERSION = '5';
+const UI_VERSION = '6';
 
 function domProblem() {
   const required = [
@@ -137,7 +137,7 @@ function failure(err, ctx = {}) {
     msg.append('Ensembl has no gene called ', Object.assign(el('b'), { textContent: sym || '—' }),
                ` in ${species}.`);
     hints.push(['Check the spelling, and the species — it is set to ', species, '.']);
-    hints.push(['An Ensembl gene or transcript ID works here too, such as ', 'ENSDARG00000011520', '.']);
+    hints.push(['An Ensembl gene or transcript ID works in this box too, if you have one.']);
     hints.push(['Not in Ensembl at all? Switch to ', 'Paste', ' and give the coding sequence directly.']);
   } else if (noCoding) {
     title = 'No protein-coding transcript';
@@ -184,7 +184,8 @@ async function offerAlternatives(symbol, current, box) {
   const line = el('p', 'msg looking', `Looking for ${symbol} elsewhere in Ensembl…`);
   box.append(line);
 
-  // Nomenclature moved inconsistently: zebrafish has kars1 and gars1, but hars.
+  // Nomenclature moved inconsistently gene by gene, so this is a guess and is
+  // verified below before being offered.
   const alt = /\d$/.test(symbol) ? symbol.replace(/\d+$/, '') : `${symbol}1`;
   let altOk = false, hits = [];
   try {
@@ -195,8 +196,22 @@ async function offerAlternatives(symbol, current, box) {
   } catch { line.remove(); return; }
   if (box.querySelector('.looking') !== line) return;   // a newer failure replaced this one
 
+  // The gene may simply go by another name here. Ask a species that has it.
+  let orth = null;
+  if (hits.length) {
+    try { orth = await findOrtholog(hits[0].id, symbol, current); } catch { /* no homology */ }
+    if (box.querySelector('.looking') !== line) return;
+  }
+
   const row = el('div', 'swap');
-  if (altOk) {
+  const orthName = orth ? orth.name.toLowerCase() : null;
+  if (orth && orthName !== symbol.toLowerCase()) {
+    const b = el('button', 'btn primary', `${orth.name} — the ${speciesLabel()} gene`);
+    b.type = 'button';
+    b.addEventListener('click', () => { $('gene').value = orth.name; runGene(); });
+    row.append(b);
+  }
+  if (altOk && alt.toLowerCase() !== orthName) {   // the ortholog may be the same gene
     const b = el('button', 'btn', alt);
     b.type = 'button';
     b.addEventListener('click', () => { $('gene').value = alt; runGene(); });
@@ -213,7 +228,8 @@ async function offerAlternatives(symbol, current, box) {
     line.textContent = `${symbol} is not under that name in any other species here either.`;
     return;
   }
-  line.textContent = altOk && hits.length ? 'A near match exists, here and elsewhere:'
+  line.textContent = orth ? `${speciesLabel()} calls this gene something else:`
+    : altOk && hits.length ? 'A near match exists, here and elsewhere:'
     : altOk ? `${alt} does exist in ${speciesLabel()}:`
     : `${symbol} does exist in ${hits.length === 1 ? 'another species' : `${hits.length} other species`}:`;
   box.append(row);

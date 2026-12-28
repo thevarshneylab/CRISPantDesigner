@@ -63,6 +63,22 @@ const COMP = { A: 'T', C: 'G', G: 'C', T: 'A', N: 'N' };
 export const revcomp = (s) => { let o = ''; for (let i = s.length - 1; i >= 0; i--) o += COMP[s[i]] || 'N'; return o; };
 
 /** Look up a gene by symbol (or by a stable ENS... id) and return its transcripts. */
+/**
+ * The ortholog of `symbol` in `target`, looked up from a species that does
+ * have it, which turns "not in this species" into the gene the user actually
+ * wanted whenever the two species simply use different names for it.
+ */
+export async function findOrtholog(source, symbol, target) {
+  const d = await get(`/homology/symbol/${source}/${encodeURIComponent(symbol.trim())}`
+    + `?target_species=${target}&type=orthologues&format=condensed`);
+  const h = (((d.data || [])[0] || {}).homologies || [])[0];
+  if (!h || !h.id) return null;
+  try {
+    const g = await get(`/lookup/id/${h.id}`);
+    return { id: h.id, name: g.display_name || h.id, one2one: h.type === 'ortholog_one2one' };
+  } catch { return { id: h.id, name: h.id, one2one: h.type === 'ortholog_one2one' }; }
+}
+
 /** Does this symbol resolve for this species? Used to check a suggestion
  *  before it is offered, so the page never recommends a second dead end. */
 export async function symbolResolves(species, symbol) {
@@ -89,7 +105,7 @@ export async function findSpeciesWithSymbol(symbol, exclude) {
 
 export async function lookupGene(species, query) {
   const q = query.trim();
-  const isId = /^ENS[A-Z]*[GT]?\d{6,}/i.test(q);
+  const isId = /^(?:ENS[A-Z]*[GT]?\d{6,}|FBgn\d{7,}|FBtr\d{7,}|WBGene\d{8,})/i.test(q);
   const path = isId
     ? `/lookup/id/${encodeURIComponent(q)}?expand=1`
     : `/lookup/symbol/${encodeURIComponent(species)}/${encodeURIComponent(q)}?expand=1`;
