@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CRISPant Designer</title>
-<meta name="claude:search" content="A CRISPR guide RNA design tool that applies the gRNA selection rules from Lin et al. 2025 (Nucleic Acids Research, gkaf180) for high-penetrance F0 crispant screening. Enter a gene symbol and species and it pulls the transcript and protein domains from Ensembl, enumerates every NGG target, scores repair outcomes with a browser port of the Lindel model, and ranks guides by the first-half functional-domain rule, the Lindel 75 threshold and the T7 5-prime GG requirement. Laid out like a genome browser: a pinned protein domain map above a dense scrolling table of candidate sites, with keyboard navigation, predicted indel spectra, suggested guide pairs and CSV and T7 oligo export.">
+<meta name="claude:search" content="A CRISPR guide RNA design tool that applies the gRNA selection rules from Lin et al. 2025 (Nucleic Acids Research, gkaf180) for high-penetrance F0 crispant screening. Enter a gene symbol and species and it pulls the transcript and protein domains from Ensembl, enumerates every target for the chosen Cas9 PAM (NGG, SpRY NRN/NYN, SpG NGN, iSpyMac NAA, SaCas9 NNGRRT and more), scores repair outcomes with a browser port of the Lindel model, and ranks guides by the first-half functional-domain rule, the Lindel 75 threshold and the T7 5-prime GG requirement. Laid out like a genome browser: a pinned protein domain map above a dense scrolling table of candidate sites, with keyboard navigation, predicted indel spectra, suggested guide pairs and CSV and T7 oligo export.">
 <link rel="icon" href="assets/icon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -283,7 +283,7 @@ textarea{font-family:var(--mono);font-size:14px;background:var(--bg);border:1px 
 }
 </style>
 </head>
-<body data-ui="6">
+<body data-ui="7">
 
 <header class="topbar">
   <a class="brand" href="./" aria-label="CRISPant Designer — start over">
@@ -308,6 +308,14 @@ textarea{font-family:var(--mono);font-size:14px;background:var(--bg);border:1px 
   <div class="ctl" id="transcript-row" hidden>
     <label for="transcript">Tx</label>
     <select id="transcript"></select>
+  </div>
+
+  <div class="ctl" id="nuclease-row">
+    <label for="nuclease">Nuclease</label>
+    <select id="nuclease" aria-label="Nuclease and PAM"></select>
+    <input type="text" id="custom-pam" size="7" hidden autocomplete="off" spellcheck="false"
+           aria-label="Custom PAM" placeholder="PAM"
+           title="IUPAC codes, 2-8 long, read 5' to 3' immediately 3' of the protospacer. Assumes a 20 nt spacer cut 3 nt from the PAM.">
   </div>
 
   <details class="dd" id="dom-dd" hidden>
@@ -376,6 +384,7 @@ textarea{font-family:var(--mono);font-size:14px;background:var(--bg);border:1px 
     <div class="failbox" id="failbox" role="alert" aria-live="assertive" hidden></div>
 
     <div id="results">
+    <p id="nuclease-note" class="caveat" hidden></p>
     <p id="integrity" class="caveat" hidden></p>
 
     <div class="sumstrip" id="sumstrip"></div>
@@ -438,6 +447,6 @@ textarea{font-family:var(--mono);font-size:14px;background:var(--bg);border:1px 
   </div>
 </div>
 
-<script type="module" src="js/app.js?v=6"></script>
+<script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

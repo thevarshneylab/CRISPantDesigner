@@ -1,7 +1,8 @@
-import { LindelModel } from './lindel.js?v=6';
+import { LindelModel } from './lindel.js?v=7';
 import WEIGHTS_B64 from '../model/lindel_weights.js';
-import { SPECIES, lookupGene, findSpeciesWithSymbol, symbolResolves, findOrtholog, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js?v=6';
-import { enumerateGuides, scoreGuide, rankGuides, suggestPairs, toCSV, RULES, T7_PROMOTER, SCAFFOLD_OVERLAP } from './rules.js?v=6';
+import { SPECIES, lookupGene, findSpeciesWithSymbol, symbolResolves, findOrtholog, pickTranscript, cdsLengthOf, buildTranscriptModel, defaultDomainSelection, revcomp } from './ensembl.js?v=7';
+import { enumerateGuides, scoreGuide, rankGuides, suggestPairs, toCSV, RULES, T7_PROMOTER, SCAFFOLD_OVERLAP,
+         NUCLEASES, DEFAULT_NUCLEASE, isValidPam, contextPamChecker } from './rules.js?v=7';
 
 const $ = (id) => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
@@ -12,6 +13,7 @@ const state = {
   lindel: null, gene: null, transcripts: [], transcript: null, model: null,
   domains: [], selected: new Set(), guides: [], ranked: [], pairs: [],
   filter: 'AB', manual: null, route: 'synthetic', sel: null, expanded: null, rows: [],
+  nuclease: DEFAULT_NUCLEASE, run: 0,
 };
 
 /* ------------------------------------------------------------------- boot */
@@ -26,7 +28,7 @@ const state = {
  * Bump UI_VERSION and the ?v= on the script tag in index.html together
  * whenever the page's structure changes.
  */
-const UI_VERSION = '6';
+const UI_VERSION = '7';
 
 function domProblem() {
   const required = [
@@ -72,6 +74,13 @@ async function boot() {
 
   bindSeg('[data-filter]', 'filter', () => { renderTable(); });
   bindSeg('[data-route]', 'route', () => { if (state.model) analyse(); });
+
+  const nsel = $('nuclease');
+  for (const n of NUCLEASES) nsel.append(new Option(n.label, n.id));
+  nsel.append(new Option('Custom PAM…', 'custom'));
+  nsel.value = DEFAULT_NUCLEASE.id;
+  nsel.addEventListener('change', onNuclease);
+  $('custom-pam').addEventListener('change', onNuclease);
   for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
 
   document.addEventListener('keydown', onKey);
@@ -315,16 +324,76 @@ function runManual() {
   renderHeader(); renderDomains(); analyse();
 }
 
+/* --------------------------------------------------------------- nuclease */
+
+/** The nuclease the controls currently describe, or null if a custom PAM is unusable. */
+function currentNuclease() {
+  const v = $('nuclease').value;
+  if (v !== 'custom') return NUCLEASES.find((n) => n.id === v) || DEFAULT_NUCLEASE;
+  const pam = $('custom-pam').value.trim().toUpperCase();
+  if (!isValidPam(pam)) return null;
+  // A custom PAM assumes the usual Cas9 geometry: 20 nt spacer, cut 3 nt from the PAM.
+  return { id: 'custom', pam, spacer: 20, label: `Custom — ${pam}` };
+}
+
+function onNuclease() {
+  const custom = $('nuclease').value === 'custom';
+  $('custom-pam').hidden = !custom;
+  if (custom && !$('custom-pam').value.trim()) { $('custom-pam').focus(); return; }
+  const n = currentNuclease();
+  if (!n) {
+    status('That PAM is not usable. Write it in IUPAC codes, 2–8 long — NGG, NRN, NNGRRT.', 'error');
+    return;
+  }
+  state.nuclease = n;
+  renderNucleaseNote();
+  if (state.model) analyse();
+}
+
+/*
+ * The rules in this tool were derived with SpCas9 and NGG. The Lindel window is
+ * defined by the cut, so the prediction itself still applies to any Cas9 that
+ * cuts 3 nt from its PAM — but the Lindel > 75 threshold was calibrated on
+ * SpCas9 data, and that is worth saying out loud rather than burying.
+ */
+function renderNucleaseNote() {
+  const n = state.nuclease;
+  const box = $('nuclease-note');
+  if (n.pam === 'NGG' && n.spacer === 20) { box.hidden = true; return; }
+  box.innerHTML = '';
+  box.append(
+    el('b', null, `${n.label}. `),
+    document.createTextNode(
+      `Lin et al. derived these rules with SpCas9 (NGG). The cut still sits 3 nt from the PAM, so Lindel's `
+      + `window is unchanged and its prediction applies — but the Lindel ≥ ${RULES.LINDEL_STRONG} threshold was `
+      + `calibrated on SpCas9 data, so treat the tiers as a guide rather than the published rule. `
+      + `Off-target risk also rises with a relaxed PAM: check the shortlist in CRISPOR.`));
+  box.hidden = false;
+}
+
 /* ---------------------------------------------------------------- analyse */
 
-function analyse() {
+async function analyse() {
   const t0 = performance.now();
-  const guides = enumerateGuides(state.model);
-  for (const g of guides) {
-    const p = state.lindel.predict(g.context);
+  const token = ++state.run;                 // a newer run supersedes this one
+  const guides = enumerateGuides(state.model, state.nuclease);
+  const pamOk = contextPamChecker(state.nuclease);
+
+  // A relaxed PAM such as NRN matches eight times as many sites as NGG. Scoring
+  // them in one pass locks the page for seconds, so yield between chunks.
+  const CHUNK = 300;
+  for (let i = 0; i < guides.length; i++) {
+    const g = guides[i];
+    const p = state.lindel.predict(g.context, pamOk);
     g.lindel = p.error ? 0 : p.frameshift * 100;
     g.outcomes = p.error ? [] : state.lindel.topClasses(p.classes, 6);
+    if (i % CHUNK === CHUNK - 1 && i + 1 < guides.length) {
+      status(`scoring ${i + 1} of ${guides.length} sites…`, '');
+      await new Promise((r) => setTimeout(r, 0));
+      if (state.run !== token) return;
+    }
   }
+  if (state.run !== token) return;
   const selected = state.domains.filter((d) => state.selected.has(d.key));
   for (const g of guides) scoreGuide(g, selected, state.route);
   state.guides = guides;
@@ -334,7 +403,8 @@ function analyse() {
 
   renderSummary(); renderMap(); renderPairs(); renderTable();
   const nA = guides.filter((g) => g.tier === 'A').length;
-  status(`${guides.length} sites · ${Math.round(performance.now() - t0)} ms`, nA ? 'ok' : 'warn');
+  const pam = state.nuclease.pam;
+  status(`${guides.length} ${pam} sites · ${Math.round(performance.now() - t0)} ms`, nA ? 'ok' : 'warn');
 }
 
 /* -------------------------------------------------------------- rendering */
@@ -409,7 +479,7 @@ function renderSummary() {
   stat(String(t.A), 'tier A', t.A ? 'good' : 'warn');
   stat(String(t.B), 'tier B');
   stat(best ? best.lindel.toFixed(0) : '—', 'best Lindel', best && best.lindel >= RULES.LINDEL_STRONG ? 'good' : 'warn');
-  stat(String(state.guides.length), 'NGG sites');
+  stat(String(state.guides.length), `${state.nuclease.pam} sites`);
   const msg = t.A >= 2 ? 'Two independent tier-A guides are available. The paper reached up to 100% penetrance with two guides while keeping dysmorphic embryos under 5%.'
     : t.A === 1 ? 'One guide meets every rule. Pair it with the best tier-B guide, or inject it alone — a single well-chosen guide was often enough.'
     : t.B ? 'No guide clears all the rules. The tier-B sites below are the closest; each names the rule it misses.'

@@ -17,6 +17,9 @@
 
 const NT = ['A', 'T', 'C', 'G']; // NB: this order is the reference order, not alphabetical.
 const VALID_PAM = new Set(['AGG', 'TGG', 'CGG', 'GGG']);
+
+/** Lindel's own rule: NGG at 34-36. The default when no other PAM is given. */
+const isNggAt33 = (seq) => VALID_PAM.has(seq.slice(33, 36));
 const N_CLASS = 557;
 
 /* ---------------------------------------------------------------- float16 */
@@ -76,11 +79,23 @@ export class LindelModel {
    *   Positions 13..32 are the 20 nt protospacer, 33..35 the PAM, cut at 30.
    * @returns {{frameshift:number, classes:Float32Array, error?:string}}
    */
-  predict(seq) {
+  /**
+   * Predict repair outcomes for a 60-mer with the blunt cut at index 30.
+   *
+   * `pamOk` tests the PAM, which begins at index 33. Lindel's reference
+   * implementation hard-codes NGG there and refuses anything else. That check
+   * guards the framing, not the model: none of the three heads reads the PAM.
+   * Head 1 and head 3 read the 20 nt guide at [13,33) — which, for every
+   * nuclease here, is the 20 nt immediately 5' of the PAM — and head 2 reads
+   * microhomology around the cut. So a Cas9 variant that cuts 3 nt from a
+   * different PAM is scored on exactly the features Lindel was fitted on, and
+   * the check is kept but pointed at the PAM actually in use.
+   */
+  predict(seq, pamOk = isNggAt33) {
     seq = seq.toUpperCase();
     if (seq.length !== 60) return { error: `expected 60 bp, got ${seq.length}` };
     if (!/^[ACGT]{60}$/.test(seq)) return { error: 'sequence contains non-ACGT characters' };
-    if (!VALID_PAM.has(seq.slice(33, 36))) return { error: `no NGG PAM at 34-36 (found ${seq.slice(33, 36)})` };
+    if (!pamOk(seq)) return { error: `the PAM at 34 onward does not match (found ${seq.slice(33, 39)})` };
 
     const guide = seq.slice(13, 33);
     const indels = genIndel(seq, 30);

@@ -20,3 +20,6 @@ jobs:
         run: node test/rules.test.mjs
       - name: Coordinate and strand math
         run: node test/coords.test.mjs
+
+      - name: PAM engine
+        run: node test/pam.test.mjs

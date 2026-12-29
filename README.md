@@ -18,12 +18,44 @@ and ranks the results.
 
 ---
 
+## Nucleases
+
+SpCas9 (NGG) is the default and the nuclease the published rules were derived
+with. Other Cas9 variants can be selected, and a custom PAM entered in IUPAC
+codes. PAM and spacer length for each follow CRISPOR's own enzyme table
+(`crispor.py`, `pamDesc`), so a guide designed here is described the same way
+CRISPOR describes it when you paste it there for an off-target search.
+
+| Nuclease | PAM | Spacer |
+|---|---|---|
+| SpCas9 | NGG | 20 |
+| SpG | NGN | 20 |
+| SpRY | NRN (high efficiency) / NYN (low efficiency) | 20 |
+| iSpyMacCas9 | NAA | 20 |
+| xCas9 | NGK | 20 |
+| SpCas9-VQR / -VRER | NGA / NGCG | 20 |
+| ScCas9 (*S. canis*) | NNG | 20 |
+| SaCas9 / KKH SaCas9 | NNGRRT / NNNRRT | 21 |
+| Nme2Cas9 | NNNNCC | 24 |
+
+Only Cas9-type nucleases with a 3′ PAM and a blunt cut 3 nt from it are
+offered. Lindel's 60 nt window is defined by the cut, not the protospacer, so
+it is unchanged when the PAM changes, and the 20 nt the model reads are always
+the 20 nt immediately 5′ of the PAM. Cas12a and its relatives are deliberately
+absent: a 5′ PAM and a staggered cut far from it put the break in a different
+sequence context, and neither Lindel nor the Lin et al. thresholds carry over.
+
+Two caveats when you leave NGG. The Lindel ≥ 75 threshold was calibrated on
+SpCas9 data, so tiers are a guide rather than the published rule; and
+off-target risk rises with a relaxed PAM, which makes the CRISPOR check more
+important, not less. The tool says both on screen when a non-NGG PAM is picked.
+
 ## What it does
 
 1. Looks up the gene in **Ensembl REST** — transcripts, exon coordinates, CDS,
    and protein domain annotations (SMART, Pfam, PROSITE and others).
-2. Enumerates every **NGG protospacer on both strands of genomic sequence**
-   whose cut site falls in the CDS.
+2. Enumerates every **protospacer on both strands of genomic sequence** whose
+   cut site falls in the CDS, for the chosen nuclease's PAM.
 3. Predicts the repair outcome for each one with **Lindel**, ported to run in
    the browser.
 4. Ranks and tiers the guides against the paper's rules, draws a protein map,
@@ -91,8 +123,7 @@ protospacers into [CRISPOR](http://crispor.tefor.net/) against the same genome
 and check the off-target profile — the paper recommends CRISPOR because it
 combines Lindel with off-target prediction. Nothing here replaces that step.
 
-The tool also assumes SpCas9 with an NGG PAM, and does not model base editors,
-prime editors or other nucleases.
+The tool does not model base editors or prime editors.
 
 ---
 

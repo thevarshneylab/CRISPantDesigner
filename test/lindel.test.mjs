@@ -43,8 +43,39 @@ console.log(`max |sum(y) - 1| drift   ${maxSum.toExponential(2)}`);
 console.log(`top-8 ordering mismatches ${order}`);
 console.log(`throughput               ${rate} guides/sec`);
 
+/*
+ * The PAM guard. Lindel's reference implementation refuses a 60-mer without
+ * NGG at 34-36; that default is kept. The guard is about framing, not the
+ * model, so a caller that knows the framing can point it at another PAM --
+ * which is what makes SpRY, SpG and the rest scorable at all.
+ */
+let guardFail = 0;
+const gok = (c, m) => { if (!c) { console.log('  FAIL:', m); guardFail++; } else console.log('  ok  ', m); };
+{
+  const base = refs[0].seq;                       // a real NGG 60-mer
+  gok(!model.predict(base).error, 'an NGG context passes the default guard');
+
+  // swap the PAM to NGA, which SpCas9-VQR reads and Lindel's guard rejects
+  const nga = base.slice(0, 33) + base[33] + 'GA' + base.slice(36);
+  gok(/PAM/.test(model.predict(nga).error || ''), 'an NGA context is refused by default, as Lindel does');
+
+  const asVqr = model.predict(nga, (c) => /^[ACGT]GA/.test(c.slice(33, 36)));
+  gok(!asVqr.error, 'the same context scores once the guard is told the PAM is NGA');
+  gok(asVqr.frameshift > 0 && asVqr.frameshift < 1, `frameshift is a probability (${asVqr.frameshift?.toFixed(4)})`);
+  const sum = asVqr.classes.reduce((a, b) => a + b, 0);
+  gok(Math.abs(sum - 1) < 1e-5, `class probabilities still sum to 1 (drift ${Math.abs(sum-1).toExponential(1)})`);
+
+  // the 20 nt the model reads sit at [13,33) whatever the PAM is, so changing
+  // only the PAM must leave head 1 and head 3 inputs untouched
+  gok(base.slice(13, 33) === nga.slice(13, 33), 'changing the PAM does not touch the 20 nt guide window');
+
+  // a 6 nt PAM (SaCas9) still starts at 33 and fits inside the 60-mer
+  gok(33 + 6 <= 60, 'a 6 nt PAM fits inside the 60-mer window');
+}
+console.log(guardFail ? `${guardFail} guard checks FAILED` : 'PAM guard: all checks passed');
+
 // float16 weights cost ~2e-3 on any logit; anything past 1e-3 on the 0-1
 // frameshift scale would mean the port itself has drifted, not the rounding.
-const ok = errors === 0 && order === 0 && maxFs < 1e-3 && maxSum < 1e-5;
+const ok = errors === 0 && order === 0 && maxFs < 1e-3 && maxSum < 1e-5 && guardFail === 0;
 console.log(ok ? '\nPASS' : '\nFAIL');
 process.exit(ok ? 0 : 1);

@@ -41,16 +41,93 @@ export const RULES = {
 export const T7_PROMOTER = 'TTAATACGACTCACTATA';
 export const SCAFFOLD_OVERLAP = 'GTTTTAGAGCTAGAA';
 
-const PAM_OK = (c1, c2) => c1 === 'G' && c2 === 'G';
+/*
+ * Nucleases. PAM and spacer length for each follow CRISPOR's own enzyme table
+ * (crispor.py, pamDesc), so a guide designed here is described the same way
+ * CRISPOR describes it when you paste it there for an off-target search.
+ *
+ * Only Cas9-type nucleases with a 3' PAM and a blunt cut 3 nt from the PAM are
+ * offered. That geometry is what Lindel was built around, so its repair
+ * prediction still applies when the PAM changes. Cas12a and its relatives are
+ * deliberately absent: a 5' PAM and a staggered cut far from it put the break
+ * in a different sequence context, and neither Lindel nor the Lin et al.
+ * thresholds carry over.
+ */
+export const NUCLEASES = [
+  { id: 'spcas9',   pam: 'NGG',    spacer: 20, label: 'SpCas9 — NGG',             note: 'The nuclease the rules were derived with.' },
+  { id: 'spg',      pam: 'NGN',    spacer: 20, label: 'SpG — NGN' },
+  { id: 'spry_nrn', pam: 'NRN',    spacer: 20, label: 'SpRY — NRN (high efficiency)' },
+  { id: 'spry_nyn', pam: 'NYN',    spacer: 20, label: 'SpRY — NYN (low efficiency)' },
+  { id: 'ispymac',  pam: 'NAA',    spacer: 20, label: 'iSpyMacCas9 — NAA' },
+  { id: 'xcas9',    pam: 'NGK',    spacer: 20, label: 'xCas9 — NGK' },
+  { id: 'vqr',      pam: 'NGA',    spacer: 20, label: 'SpCas9-VQR — NGA' },
+  { id: 'vrer',     pam: 'NGCG',   spacer: 20, label: 'SpCas9-VRER — NGCG' },
+  { id: 'sccas9',   pam: 'NNG',    spacer: 20, label: 'ScCas9 (S. canis) — NNG' },
+  { id: 'sacas9',   pam: 'NNGRRT', spacer: 21, label: 'SaCas9 — NNGRRT' },
+  { id: 'sakkh',    pam: 'NNNRRT', spacer: 21, label: 'KKH SaCas9 — NNNRRT' },
+  { id: 'nme2',     pam: 'NNNNCC', spacer: 24, label: 'Nme2Cas9 — NNNNCC' },
+];
+
+export const DEFAULT_NUCLEASE = NUCLEASES[0];
+
+/** IUPAC nucleotide codes, so a PAM can be written as NRN, NNGRRT or NGK. */
+const IUPAC = {
+  A: 'A', C: 'C', G: 'G', T: 'T',
+  R: 'AG', Y: 'CT', S: 'CG', W: 'AT', K: 'GT', M: 'AC',
+  B: 'CGT', D: 'AGT', H: 'ACT', V: 'ACG', N: 'ACGT',
+};
+
+export const PAM_PATTERN = /^[ACGTRYSWKMBDHVN]{2,8}$/;
+
+export function isValidPam(pam) {
+  return typeof pam === 'string' && PAM_PATTERN.test(pam.trim().toUpperCase());
+}
 
 /**
- * Enumerate every NGG protospacer whose cut site lands inside the CDS.
- *
- * The 60 bp Lindel context is laid out as 13 nt upstream + 20 nt protospacer +
- * 3 nt PAM + 24 nt downstream, putting the blunt cut at index 30.
+ * Compile a PAM into a test. Returns (s, i) => does the PAM sit at offset i?
+ * A per-position byte table keeps this cheap: a permissive PAM such as NRN is
+ * tried at every base of the gene on both strands.
  */
-export function enumerateGuides(model) {
+export function compilePam(pam) {
+  const tables = [...pam.trim().toUpperCase()].map((c) => {
+    const t = new Uint8Array(128);
+    for (const ch of IUPAC[c]) t[ch.charCodeAt(0)] = 1;
+    return t;
+  });
+  const n = tables.length;
+  return (s, i) => {
+    for (let k = 0; k < n; k++) {
+      const c = s.charCodeAt(i + k);       // NaN past the end, and NaN < 128 is false
+      if (!(c < 128) || !tables[k][c]) return false;
+    }
+    return true;
+  };
+}
+
+/**
+ * Enumerate every protospacer whose cut site lands inside the CDS.
+ *
+ * Lindel needs 60 nt with the blunt cut at index 30. That window is defined by
+ * the cut, not by the protospacer, so it is the same whatever the PAM is: only
+ * where the cut falls relative to the protospacer start moves, and for every
+ * nuclease here the cut is 3 nt from the PAM.
+ */
+/**
+ * A test for the PAM inside a Lindel 60-mer, where the PAM always starts at
+ * index 33. Hand this to LindelModel.predict so its framing check follows the
+ * nuclease in use instead of assuming NGG.
+ */
+export function contextPamChecker(nuclease = DEFAULT_NUCLEASE) {
+  const at = compilePam(nuclease.pam);
+  return (ctx) => at(ctx, 33);
+}
+
+export function enumerateGuides(model, nuclease = DEFAULT_NUCLEASE) {
   const { seq, rc, L, cdsIdx, exonAt, cdsLength } = model;
+  const S = nuclease.spacer;
+  const P = nuclease.pam.length;
+  const pamAt = compilePam(nuclease.pam);
+  const span = S + P - 1;                   // the footprint, for the exon test
   const guides = [];
 
   const push = (strandRel, protospacer, pam, context, cutLocal, rawIdx) => {
@@ -65,36 +142,42 @@ export function enumerateGuides(model) {
       cdsPos, aaPos,
       cdsFraction: cdsPos / Math.max(1, cdsLength),
       exon: exonAt[cutLocal],
-      spansJunction: !spansOneExon(exonAt, cutLocal, strandRel, rawIdx, L),
+      spansJunction: !spansOneExon(exonAt, cutLocal, strandRel, rawIdx, L, span),
     });
   };
 
-  // Transcript-sense guides.
-  for (let p = 13; p + 47 <= L; p++) {
-    if (!PAM_OK(seq[p + 21], seq[p + 22])) continue;
-    const ctx = seq.slice(p - 13, p + 47);
+  // The cut sits S-3 into the protospacer, so the 60-mer runs from cut-30 to
+  // cut+30. Both bounds below keep that window, and the PAM, inside the model.
+  const lo = Math.max(0, 33 - S);
+  const hi = L - S - Math.max(27, P);
+
+  for (let p = lo; p <= hi; p++) {
+    if (!pamAt(seq, p + S)) continue;
+    const cut = p + S - 3;
+    const ctx = seq.slice(cut - 30, cut + 30);
     if (!/^[ACGT]{60}$/.test(ctx)) continue;
-    push('+', seq.slice(p, p + 20), seq.slice(p + 20, p + 23), ctx, p + 17, p);
+    push('+', seq.slice(p, p + S), seq.slice(p + S, p + S + P), ctx, cut, p);
   }
 
   // Antisense guides: enumerate on the reverse complement, map the cut back.
-  // rc index j corresponds to local index L-1-j, so a cut between rc j=q+16 and
-  // q+17 sits between local L-q-18 and L-q-17; the transcript-3' side is L-q-17.
-  for (let q = 13; q + 47 <= L; q++) {
-    if (!PAM_OK(rc[q + 21], rc[q + 22])) continue;
-    const ctx = rc.slice(q - 13, q + 47);
+  // rc index j is local index L-1-j, so the cut between rc j=q+S-4 and q+S-3
+  // sits between local L-q-S+2 and L-q-S+3; the transcript-3' side is the latter.
+  for (let q = lo; q <= hi; q++) {
+    if (!pamAt(rc, q + S)) continue;
+    const cut = q + S - 3;
+    const ctx = rc.slice(cut - 30, cut + 30);
     if (!/^[ACGT]{60}$/.test(ctx)) continue;
-    push('-', rc.slice(q, q + 20), rc.slice(q + 20, q + 23), ctx, L - q - 17, q);
+    push('-', rc.slice(q, q + S), rc.slice(q + S, q + S + P), ctx, L - q - S + 3, q);
   }
 
   guides.sort((a, b) => a.cdsPos - b.cdsPos);
   return guides;
 }
 
-/** True when the whole 23 nt target lies within a single exon. */
-function spansOneExon(exonAt, cutLocal, strandRel, rawIdx, L) {
-  const lo = strandRel === '+' ? rawIdx : L - 1 - (rawIdx + 22);
-  const hi = strandRel === '+' ? rawIdx + 22 : L - 1 - rawIdx;
+/** True when the whole protospacer-plus-PAM target lies within one exon. */
+function spansOneExon(exonAt, cutLocal, strandRel, rawIdx, L, span) {
+  const lo = strandRel === '+' ? rawIdx : L - 1 - (rawIdx + span);
+  const hi = strandRel === '+' ? rawIdx + span : L - 1 - rawIdx;
   const e = exonAt[cutLocal];
   for (let x = Math.max(0, lo); x <= Math.min(L - 1, hi); x++) if (exonAt[x] !== e) return false;
   return true;
@@ -122,7 +205,7 @@ export function scoreGuide(g, selectedDomains, route = 'synthetic') {
 
   // T7 terminates on runs of T; a TTTT inside the protospacer kills transcription.
   g.polyT = /T{4,}/.test(g.protospacer);
-  g.gc = Math.round(100 * ((g.protospacer.match(/[GC]/g) || []).length) / 20);
+  g.gc = Math.round(100 * ((g.protospacer.match(/[GC]/g) || []).length) / g.protospacer.length);
   g.homopolymer = /([ACGT])\1{4,}/.test(g.protospacer);
 
   // R1/R2 - domain position.
@@ -224,7 +307,7 @@ export function suggestPairs(guides, limit = 3) {
 
 export function toCSV(guides, meta) {
   const head = [
-    'rank', 'tier', 'composite_score', 'lindel_frameshift', 'protospacer_20nt', 'pam',
+    'rank', 'tier', 'composite_score', 'lindel_frameshift', 'protospacer', 'pam',
     'strand_vs_transcript', 'chrom', 'cut_genomic', 'cds_position', 'aa_position',
     'pct_of_cds', 'exon', 'domain', 'domain_source', 'domain_aa', 'domain_half',
     'gc_pct', 't7_substitutions', 'ivt_target_GGN18', 'ivt_oligo_53nt', 'flags',
